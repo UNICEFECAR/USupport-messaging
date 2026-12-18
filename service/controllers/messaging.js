@@ -3,6 +3,7 @@ import {
   addMessageToChatQuery,
   updateClientSocketByChatIdQuery,
   updateProviderSocketByChatIdQuery,
+  updateChatHasReadQuery,
   getAllChatDataQuery,
 } from "#queries/messaging";
 
@@ -53,8 +54,24 @@ export const addMessageToChat = async ({
   language,
   chatId,
   message,
+  userType,
 }) => {
-  return await addMessageToChatQuery({ poolCountry: country, chatId, message })
+  // A new text message means the other participant has not read the latest content yet
+  const clearReadFor =
+    message?.type === "text"
+      ? userType === "client"
+        ? "provider"
+        : userType === "provider"
+          ? "client"
+          : null
+      : null;
+
+  return await addMessageToChatQuery({
+    poolCountry: country,
+    chatId,
+    message,
+    clearReadFor,
+  })
     .then((res) => {
       if (res.rowCount === 0) {
         return chatNotFound(language);
@@ -145,6 +162,44 @@ export const updateProviderSocketByChatId = async ({
       } else {
         return res.rows[0];
       }
+    })
+    .catch((err) => {
+      throw err;
+    });
+};
+
+export const updateChatHasRead = async ({ country, language, chatId, user }) => {
+  const chatResult = await getChatByIdQuery({ poolCountry: country, chatId });
+  if (chatResult.rowCount === 0) {
+    return chatNotFound(language);
+  }
+
+  const chat = chatResult.rows[0];
+  const isClient = user.type === "client";
+  const isProvider = user.type === "provider";
+  const isAuthorizedClient =
+    isClient && user.client_detail_id === chat.client_detail_id;
+  const isAuthorizedProvider =
+    isProvider && user.provider_detail_id === chat.provider_detail_id;
+
+  if (!isAuthorizedClient && !isAuthorizedProvider) {
+    throw userNotAuthorized(language);
+  }
+
+  return await updateChatHasReadQuery({
+    poolCountry: country,
+    chatId,
+    userType: isClient ? "client" : "provider",
+  })
+    .then((res) => {
+      if (res.rowCount === 0) {
+        return {
+          chat_id: chat.chat_id,
+          client_has_read: chat.client_has_read,
+          provider_has_read: chat.provider_has_read,
+        };
+      }
+      return res.rows[0];
     })
     .catch((err) => {
       throw err;

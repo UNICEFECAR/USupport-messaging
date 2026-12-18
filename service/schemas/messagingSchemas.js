@@ -54,3 +54,9 @@ export const getAllChatDataSchema = yup.object().shape({
   requesterId: yup.string().uuid().required(),
   requestedBy: yup.string().oneOf(["client", "provider"]).required(),
 });
+
+export const updateChatHasReadSchema = yup.object().shape({
+  country: yup.string().required(),
+  language: yup.string().required(),
+  chatId: yup.string().uuid().required(),
+});
