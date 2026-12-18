@@ -3,15 +3,24 @@ import { getDBPool } from "#utils/dbConfig";
 export const getChatByIdQuery = async ({ poolCountry, chatId }) =>
   await getDBPool("clinicalDb", poolCountry).query(
     `
-      SELECT chat_id, client_detail_id, provider_detail_id, messages, date, client_socket_id, provider_socket_id
+      SELECT chat_id, client_detail_id, provider_detail_id, messages, date, client_socket_id, provider_socket_id,
+             client_has_read, provider_has_read
       FROM chat
       WHERE chat_id = $1
     `,
     [chatId]
   );
 
-export const addMessageToChatQuery = async ({ poolCountry, chatId, message }) =>
-  await getDBPool("clinicalDb", poolCountry).query(
+export const addMessageToChatQuery = async ({
+  poolCountry,
+  chatId,
+  message,
+  clearReadFor,
+}) => {
+  const clearClientRead = clearReadFor === "client";
+  const clearProviderRead = clearReadFor === "provider";
+
+  return await getDBPool("clinicalDb", poolCountry).query(
     `
       UPDATE chat
       SET messages = CASE
@@ -23,12 +32,15 @@ export const addMessageToChatQuery = async ({ poolCountry, chatId, message }) =>
             AND existing->>'content' = $2::json->>'content'
         ) THEN messages
         ELSE messages || $2::json
-      END
+      END,
+      client_has_read = CASE WHEN $3 THEN false ELSE client_has_read END,
+      provider_has_read = CASE WHEN $4 THEN false ELSE provider_has_read END
       WHERE chat_id = $1
       RETURNING *;
     `,
-    [chatId, message]
+    [chatId, message, clearClientRead, clearProviderRead]
   );
+};
 
 export const updateClientSocketByChatIdQuery = async ({
   poolCountry,
@@ -60,6 +72,25 @@ export const updateProviderSocketByChatIdQuery = async ({
     [chatId, socketId]
   );
 
+export const updateChatHasReadQuery = async ({
+  poolCountry,
+  chatId,
+  userType,
+}) => {
+  const column =
+    userType === "client" ? "client_has_read" : "provider_has_read";
+
+  return await getDBPool("clinicalDb", poolCountry).query(
+    `
+      UPDATE chat
+      SET ${column} = true
+      WHERE chat_id = $1
+      RETURNING chat_id, client_has_read, provider_has_read;
+    `,
+    [chatId]
+  );
+};
+
 export const getAllChatDataQuery = async ({
   poolCountry,
   providerDetailId,
@@ -67,7 +98,8 @@ export const getAllChatDataQuery = async ({
 }) => {
   return await getDBPool("clinicalDb", poolCountry).query(
     `
-        SELECT chat_id, client_detail_id, provider_detail_id, messages, date, client_socket_id, provider_socket_id
+        SELECT chat_id, client_detail_id, provider_detail_id, messages, date, client_socket_id, provider_socket_id,
+               client_has_read, provider_has_read
         FROM chat
         WHERE client_detail_id = $1 AND provider_detail_id = $2
         ORDER BY created_at ASC

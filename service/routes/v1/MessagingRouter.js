@@ -9,6 +9,7 @@ import {
   updateClientSocketByChatId,
   getProviderSocketByChatId,
   updateProviderSocketByChatId,
+  updateChatHasRead,
   getAllChatData,
 } from "#controllers/messaging";
 
@@ -19,6 +20,7 @@ import {
   updateClientSocketByChatIdSchema,
   getProviderSocketByChatIdSchema,
   updateProviderSocketByChatIdSchema,
+  updateChatHasReadSchema,
   getAllChatDataSchema,
 } from "#schemas/messagingSchemas";
 
@@ -77,7 +79,9 @@ router.put("/", populateUser, async (req, res, next) => {
       language,
       ...payload,
     })
-    .then(addMessageToChat)
+    .then((validData) =>
+      addMessageToChat({ ...validData, userType: user?.type })
+    )
     .then((result) => res.status(200).send(result))
     .catch(next);
 });
@@ -162,6 +166,29 @@ router.put("/provider-socket", async (req, res, next) => {
       ...payload,
     })
     .then(updateProviderSocketByChatId)
+    .then((result) => res.status(200).send(result))
+    .catch(next);
+});
+
+router.put("/read", populateUser, async (req, res, next) => {
+  /**
+   * #route   PUT /messaging/v1/read
+   * #desc    Mark the chat as read for the caller
+   */
+  const country = req.header("x-country-alpha-2");
+  const language = req.header("x-language-alpha-2");
+  const user = req.user;
+  const payload = req.body;
+
+  return await updateChatHasReadSchema
+    .noUnknown(true)
+    .strict()
+    .validate({
+      country,
+      language,
+      ...payload,
+    })
+    .then((validData) => updateChatHasRead({ ...validData, user }))
     .then((result) => res.status(200).send(result))
     .catch(next);
 });
